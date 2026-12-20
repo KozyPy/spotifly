@@ -1,0 +1,11 @@
+<resources>
+    <string name="app_name">Spotifly</string>
+    <string name="home">Home</string>
+    <string name="search">Search</string>
+    <string name="library">Library</string>
+    <string name="search_hint">Search songs, artists...</string>
+    <string name="import_playlist">Import Playlist</string>
+    <string name="good_evening">Good evening</string>
+    <string name="recommended">Recommended for you</string>
+    <string name="trending">Trending now</string>
+</resources>
