@@ -1,143 +1,124 @@
 package com.spotifly.app
 
-import android.media.AudioAttributes
-import android.media.MediaPlayer
+import android.Manifest
+import android.content.ComponentName
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import android.view.LayoutInflater
+import android.text.Editable
+import android.text.TextWatcher
 import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
-import android.widget.*
+import android.view.inputmethod.InputMethodManager
+import android.widget.Button
+import android.widget.EditText
+import android.widget.FrameLayout
+import android.widget.ImageButton
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.ProgressBar
+import android.widget.TextView
+import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.app.ActivityCompat
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.lifecycleScope
+import androidx.media3.common.Player
+import androidx.media3.session.MediaController
+import androidx.media3.session.SessionToken
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.bumptech.glide.Glide
 import com.google.android.material.bottomnavigation.BottomNavigationView
 import com.google.android.material.chip.Chip
-import retrofit2.*
-import retrofit2.converter.gson.GsonConverterFactory
-import retrofit2.http.GET
-import retrofit2.http.Query
-
-data class Song(
-    val title: String,
-    val artist: String,
-    val artwork: String,
-    val previewUrl: String,
-    val durationMs: Long = 30000L
-)
-
-data class ITunesResponse(val results: List<ITunesTrack>)
-data class ITunesTrack(
-    val trackName: String?,
-    val artistName: String?,
-    val artworkUrl100: String?,
-    val previewUrl: String?,
-    val trackTimeMillis: Long?
-)
-
-interface ITunesApi {
-    @GET("search")
-    fun search(
-        @Query("term") term: String,
-        @Query("media") media: String = "music",
-        @Query("limit") limit: Int = 25
-    ): Call<ITunesResponse>
-}
-
-class SongAdapter(
-    private val onClick: (Int) -> Unit
-) : RecyclerView.Adapter<SongAdapter.VH>() {
-    private val items = mutableListOf<Song>()
-
-    fun submit(list: List<Song>) {
-        items.clear()
-        items.addAll(list)
-        notifyDataSetChanged()
-    }
-
-    fun getItems(): List<Song> = items
-
-    class VH(v: View) : RecyclerView.ViewHolder(v) {
-        val art: ImageView = v.findViewById(R.id.songArt)
-        val title: TextView = v.findViewById(R.id.songTitle)
-        val artist: TextView = v.findViewById(R.id.songArtist)
-        val duration: TextView = v.findViewById(R.id.songDuration)
-    }
-
-    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH {
-        val v = LayoutInflater.from(parent.context).inflate(R.layout.item_song, parent, false)
-        return VH(v)
-    }
-
-    override fun onBindViewHolder(holder: VH, position: Int) {
-        val s = items[position]
-        holder.title.text = s.title
-        holder.artist.text = s.artist
-        holder.duration.text = formatMs(s.durationMs)
-        if (s.artwork.isNotBlank()) {
-            Glide.with(holder.art).load(s.artwork).placeholder(R.drawable.ic_music).into(holder.art)
-        } else {
-            holder.art.setImageResource(R.drawable.ic_music)
-        }
-        holder.itemView.setOnClickListener { onClick(position) }
-    }
-
-    override fun getItemCount(): Int = items.size
-}
-
-fun formatMs(ms: Long): String {
-    val total = (ms / 1000).toInt()
-    val m = total / 60
-    val s = total % 60
-    return "%d:%02d".format(m, s)
-}
+import com.google.android.material.chip.ChipGroup
+import com.google.common.util.concurrent.ListenableFuture
+import com.spotifly.app.data.FavoritesStore
+import com.spotifly.app.data.MusicRepository
+import com.spotifly.app.model.Song
+import com.spotifly.app.player.toMediaItem
+import com.spotifly.app.player.toSong
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class MainActivity : AppCompatActivity() {
 
-    private lateinit var adapter: SongAdapter
-    private lateinit var playerTitle: TextView
-    private lateinit var playerArtist: TextView
-    private lateinit var playerArt: ImageView
-    private lateinit var btnPlay: ImageButton
-    private lateinit var seekBar: SeekBar
-    private lateinit var searchInput: EditText
-    private lateinit var sectionTitle: TextView
-    private lateinit var subtitleText: TextView
+    private enum class Tab { HOME, SEARCH, LIBRARY }
 
-    private var mediaPlayer: MediaPlayer? = null
-    private var currentIndex = -1
-    private var isPlaying = false
-    private val handler = Handler(Looper.getMainLooper())
-
-    private val api: ITunesApi by lazy {
-        Retrofit.Builder()
-            .baseUrl("https://itunes.apple.com/")
-            .addConverterFactory(GsonConverterFactory.create())
-            .build()
-            .create(ITunesApi::class.java)
-    }
-
-    private val allSongs = mutableListOf<Song>()
-    private val trendingSongs = listOf(
-        Song("Blinding Lights", "The Weeknd", "https://is1-ssl.mzstatic.com/image/thumb/Music125/v4/6f/bc/e6/6fbce6c4-c38c-72d8-4fd0-66cfff32f679/20UMGIM12176.rgb.jpg/100x100bb.jpg", "https://audio-ssl.itunes.apple.com/itunes-assets/AudioPreview221/v4/d6/87/41/d687410c-4714-af1d-e055-3296d4777226/mzaf_3899967882325561494.plus.aac.p.m4a"),
-        Song("Shape of You", "Ed Sheeran", "https://is1-ssl.mzstatic.com/image/thumb/Music115/v4/9c/99/1a/9c991a65-9d55-67f4-8a87-9d5a7a0f2393/190295851286.jpg/100x100bb.jpg", "https://audio-ssl.itunes.apple.com/itunes-assets/AudioPreview211/v4/3f/8e/0d/3f8e0d57-6a05-1f26-8812-27d32a5e4b39/mzaf_16104964514526405636.plus.aac.p.m4a"),
-        Song("Levitating", "Dua Lipa", "https://is1-ssl.mzstatic.com/image/thumb/Music115/v4/00/3d/f4/003df4d5-0a67-9e04-7c5b-4975b6d26c20/190295092665.jpg/100x100bb.jpg", "https://audio-ssl.itunes.apple.com/itunes-assets/AudioPreview221/v4/0a/3e/58/0a3e58fe-7d0e-0f0a-40b3-998e2f7a1d6e/mzaf_17009444573905321921.plus.aac.p.m4a"),
-        Song("As It Was", "Harry Styles", "https://is1-ssl.mzstatic.com/image/thumb/Music126/v4/2a/19/fb/2a19fb85-2f70-9e44-f2a9-82abe679b88e/886449990061.jpg/100x100bb.jpg", "https://audio-ssl.itunes.apple.com/itunes-assets/AudioPreview221/v4/4f/6f/7a/4f6f7a9a-f1f9-7fb6-8b9e-6f0c6e7f3d6b/mzaf_11317877039488364853.plus.aac.p.m4a"),
-        Song("Stay", "The Kid LAROI & Justin Bieber", "https://is1-ssl.mzstatic.com/image/thumb/Music125/v4/18/f1/54/18f15459-31e2-22f2-4fb2-2a9e5f6c9e76/886449473663.jpg/100x100bb.jpg", "https://audio-ssl.itunes.apple.com/itunes-assets/AudioPreview221/v4/4d/56/36/4d5636be-0e73-97a7-1fc8-951b5c8ac3e8/mzaf_11245828735905225488.plus.aac.p.m4a")
+    private data class Category(
+        val labelRes: Int,
+        val query: String?,
+        val trending: Boolean = false
     )
 
-    private val progressRunnable = object : Runnable {
+    private val categories = listOf(
+        Category(R.string.trending, null, trending = true),
+        Category(R.string.bollywood, "bollywood hits"),
+        Category(R.string.punjabi, "punjabi hits"),
+        Category(R.string.english, "english hits 2026"),
+        Category(R.string.chill, "lofi chill"),
+        Category(R.string.focus, "focus instrumental")
+    )
+
+    private lateinit var repository: MusicRepository
+    private lateinit var favorites: FavoritesStore
+    private lateinit var adapter: SongAdapter
+
+    private lateinit var subtitleText: TextView
+    private lateinit var searchInput: EditText
+    private lateinit var btnClearSearch: ImageButton
+    private lateinit var chipGroup: ChipGroup
+    private lateinit var sectionTitle: TextView
+    private lateinit var songList: RecyclerView
+    private lateinit var progressBar: ProgressBar
+    private lateinit var emptyState: LinearLayout
+    private lateinit var emptyText: TextView
+    private lateinit var btnRetry: Button
+    private lateinit var miniPlayer: LinearLayout
+    private lateinit var playerArt: ImageView
+    private lateinit var playerTitle: TextView
+    private lateinit var playerArtist: TextView
+    private lateinit var btnMiniPlay: ImageButton
+    private lateinit var btnMiniPrev: ImageButton
+    private lateinit var btnMiniNext: ImageButton
+    private lateinit var miniProgress: ProgressBar
+    private lateinit var bottomNav: BottomNavigationView
+    private lateinit var btnImport: ImageButton
+
+    private val categoryChips = mutableMapOf<Category, Chip>()
+    private var selectedCategory: Category = categories.first()
+    private var currentTab: Tab = Tab.HOME
+    private var homeCategory: Category? = null
+    private var homeItems: List<Song> = emptyList()
+    private var homeLoaded = false
+    private var searchItems: List<Song> = emptyList()
+    private var lastSearchQuery = ""
+    private var requestSeq = 0
+    private var suppressNav = false
+
+    private var controller: MediaController? = null
+    private var controllerFuture: ListenableFuture<MediaController>? = null
+    private var pendingPlay: Pair<List<Song>, Int>? = null
+
+    private val handler = Handler(Looper.getMainLooper())
+    private var pendingSearch: Runnable? = null
+
+    private val progressTicker = object : Runnable {
         override fun run() {
-            val mp = mediaPlayer
-            if (mp != null && isPlaying) {
-                val dur = mp.duration.coerceAtLeast(1)
-                seekBar.progress = ((mp.currentPosition * 100f) / dur).toInt()
-                handler.postDelayed(this, 500)
-            }
+            updateMiniPlayer()
+            handler.postDelayed(this, 500L)
+        }
+    }
+
+    private val playerListener = object : Player.Listener {
+        override fun onEvents(player: Player, events: Player.Events) {
+            updateMiniPlayer()
         }
     }
 
@@ -145,217 +126,522 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
 
+        repository = MusicRepository.createDefault()
+        favorites = FavoritesStore(this)
+
+        subtitleText = findViewById(R.id.subtitleText)
+        searchInput = findViewById(R.id.searchInput)
+        btnClearSearch = findViewById(R.id.btnClearSearch)
+        chipGroup = findViewById(R.id.chipGroup)
+        sectionTitle = findViewById(R.id.sectionTitle)
+        songList = findViewById(R.id.songList)
+        progressBar = findViewById(R.id.progressBar)
+        emptyState = findViewById(R.id.emptyState)
+        emptyText = findViewById(R.id.emptyText)
+        btnRetry = findViewById(R.id.btnRetry)
+        miniPlayer = findViewById(R.id.miniPlayer)
+        playerArt = findViewById(R.id.playerArt)
         playerTitle = findViewById(R.id.playerTitle)
         playerArtist = findViewById(R.id.playerArtist)
-        playerArt = findViewById(R.id.playerArt)
-        btnPlay = findViewById(R.id.btnPlay)
-        seekBar = findViewById(R.id.seekBar)
-        searchInput = findViewById(R.id.searchInput)
-        sectionTitle = findViewById(R.id.sectionTitle)
-        subtitleText = findViewById(R.id.subtitleText)
+        btnMiniPlay = findViewById(R.id.btnPlay)
+        btnMiniPrev = findViewById(R.id.btnPrev)
+        btnMiniNext = findViewById(R.id.btnNext)
+        miniProgress = findViewById(R.id.miniProgress)
+        bottomNav = findViewById(R.id.bottomNav)
+        btnImport = findViewById(R.id.btnImport)
 
-        val songList = findViewById<RecyclerView>(R.id.songList)
-        adapter = SongAdapter { index -> playSong(index) }
+        adapter = SongAdapter { _, position ->
+            val list = adapter.getItems()
+            if (position in list.indices) playSongs(list, position)
+        }
         songList.layoutManager = LinearLayoutManager(this)
         songList.adapter = adapter
 
-        allSongs.addAll(trendingSongs)
-        adapter.submit(allSongs.toList())
+        setupChips()
+        setupSearch()
+        setupListeners()
+        requestNotificationPermission()
 
-        findViewById<ImageButton>(R.id.btnPlay).setOnClickListener { togglePlay() }
-        findViewById<ImageButton>(R.id.btnNext).setOnClickListener { nextSong() }
-        findViewById<ImageButton>(R.id.btnPrev).setOnClickListener { prevSong() }
-        findViewById<ImageButton>(R.id.btnImport).setOnClickListener { showImportDialog() }
+        switchTab(Tab.HOME, focusSearch = false)
+    }
 
+    private fun setupChips() {
+        val pairs = listOf(
+            findViewById<Chip>(R.id.chipTrending) to categories[0],
+            findViewById<Chip>(R.id.chipBollywood) to categories[1],
+            findViewById<Chip>(R.id.chipPunjabi) to categories[2],
+            findViewById<Chip>(R.id.chipEnglish) to categories[3],
+            findViewById<Chip>(R.id.chipChill) to categories[4],
+            findViewById<Chip>(R.id.chipFocus) to categories[5]
+        )
+        pairs.forEach { (chip, category) ->
+            categoryChips[category] = chip
+            chip.setOnClickListener { onCategoryClicked(category) }
+        }
+    }
+
+    private fun setupSearch() {
         searchInput.setOnEditorActionListener { _, actionId, _ ->
             if (actionId == EditorInfo.IME_ACTION_SEARCH || actionId == EditorInfo.IME_ACTION_DONE) {
-                val q = searchInput.text.toString().trim()
-                if (q.isNotEmpty()) searchSongs(q)
+                val query = searchInput.text.toString().trim()
+                if (query.isNotEmpty()) {
+                    cancelPendingSearch()
+                    runSearch(query)
+                    hideKeyboard()
+                }
                 true
-            } else false
+            } else {
+                false
+            }
         }
 
-        findViewById<Chip>(R.id.chipAll).setOnClickListener { showLocal(allSongs, "All songs") }
-        findViewById<Chip>(R.id.chipTrending).setOnClickListener { showLocal(trendingSongs, "Trending now") }
-        findViewById<Chip>(R.id.chipChill).setOnClickListener { searchSongs("lofi chill") }
-        findViewById<Chip>(R.id.chipFocus).setOnClickListener { searchSongs("focus instrumental") }
+        searchInput.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+            override fun afterTextChanged(s: Editable?) {
+                val query = s?.toString()?.trim().orEmpty()
+                btnClearSearch.visibility = if (query.isEmpty()) View.GONE else View.VISIBLE
+                cancelPendingSearch()
+                if (query.length >= 2 && currentTab == Tab.SEARCH) {
+                    val runnable = Runnable {
+                        val current = searchInput.text.toString().trim()
+                        if (current.length >= 2 && current != lastSearchQuery && currentTab == Tab.SEARCH) {
+                            runSearch(current)
+                        }
+                    }
+                    pendingSearch = runnable
+                    handler.postDelayed(runnable, 700L)
+                }
+            }
+        })
 
-        val bottomNav = findViewById<BottomNavigationView>(R.id.bottomNav)
+        btnClearSearch.setOnClickListener {
+            cancelPendingSearch()
+            lastSearchQuery = ""
+            searchInput.setText("")
+            searchItems = emptyList()
+            if (currentTab == Tab.SEARCH) showSearchState()
+        }
+    }
+
+    private fun setupListeners() {
+        btnImport.setOnClickListener { showImportDialog() }
+
+        btnRetry.setOnClickListener {
+            when (currentTab) {
+                Tab.HOME -> loadHomeCategory(selectedCategory, force = true)
+                Tab.SEARCH -> {
+                    val query = searchInput.text.toString().trim()
+                    if (query.isNotEmpty()) runSearch(query) else showSearchState()
+                }
+                Tab.LIBRARY -> showLibrary()
+            }
+        }
+
         bottomNav.setOnItemSelectedListener { item ->
+            if (suppressNav) return@setOnItemSelectedListener true
             when (item.itemId) {
-                R.id.nav_home -> { showLocal(allSongs, "Trending now"); subtitleText.text = "Good evening"; true }
-                R.id.nav_search -> { searchInput.requestFocus(); subtitleText.text = "Find your vibe"; true }
-                R.id.nav_library -> { showLocal(allSongs, "Your Library"); subtitleText.text = "Your saved music"; true }
+                R.id.nav_home -> { switchTab(Tab.HOME, focusSearch = false); true }
+                R.id.nav_search -> { switchTab(Tab.SEARCH, focusSearch = true); true }
+                R.id.nav_library -> { switchTab(Tab.LIBRARY, focusSearch = false); true }
                 else -> false
             }
         }
 
-        seekBar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-            override fun onProgressChanged(sb: SeekBar?, progress: Int, fromUser: Boolean) {}
-            override fun onStartTrackingTouch(sb: SeekBar?) {}
-            override fun onStopTrackingTouch(sb: SeekBar?) {
-                val mp = mediaPlayer ?: return
-                val dur = mp.duration
-                mp.seekTo((dur * (sb?.progress ?: 0)) / 100)
+        miniPlayer.setOnClickListener {
+            val current = controller?.currentMediaItem
+            if (current != null) {
+                startActivity(Intent(this, PlayerActivity::class.java))
+            } else if (adapter.getItems().isNotEmpty()) {
+                playSongs(adapter.getItems(), 0)
+            } else {
+                Toast.makeText(this, R.string.select_song, Toast.LENGTH_SHORT).show()
             }
-        })
+        }
 
-        // Load initial recommendations from open API
-        searchSongs("top hits 2024")
+        btnMiniPlay.setOnClickListener {
+            val player = controller ?: return@setOnClickListener
+            when {
+                player.isPlaying -> player.pause()
+                player.mediaItemCount == 0 -> {
+                    val list = adapter.getItems()
+                    if (list.isNotEmpty()) playSongs(list, 0)
+                }
+                else -> player.play()
+            }
+        }
+
+        btnMiniNext.setOnClickListener {
+            controller?.seekToNext()
+        }
+
+        btnMiniPrev.setOnClickListener {
+            controller?.seekToPrevious()
+        }
     }
 
-    private fun showLocal(list: List<Song>, title: String) {
-        sectionTitle.text = title
-        adapter.submit(list.toList())
+    private fun switchTab(tab: Tab, focusSearch: Boolean) {
+        currentTab = tab
+        cancelPendingSearch()
+        val targetNavId = when (tab) {
+            Tab.HOME -> R.id.nav_home
+            Tab.SEARCH -> R.id.nav_search
+            Tab.LIBRARY -> R.id.nav_library
+        }
+        if (bottomNav.selectedItemId != targetNavId) {
+            suppressNav = true
+            bottomNav.selectedItemId = targetNavId
+            suppressNav = false
+        }
+
+        when (tab) {
+            Tab.HOME -> {
+                chipGroup.visibility = View.VISIBLE
+                categoryChips[selectedCategory]?.let { chipGroup.check(it.id) }
+                subtitleText.text = getString(R.string.good_evening)
+                showHomeCached()
+            }
+            Tab.SEARCH -> {
+                chipGroup.visibility = View.VISIBLE
+                subtitleText.text = getString(R.string.search_subtitle)
+                if (focusSearch) {
+                    searchInput.requestFocus()
+                    showKeyboard()
+                }
+                showSearchState()
+            }
+            Tab.LIBRARY -> {
+                chipGroup.visibility = View.GONE
+                subtitleText.text = getString(R.string.library_subtitle)
+                showLibrary()
+            }
+        }
     }
 
-    private fun searchSongs(query: String) {
-        sectionTitle.text = "Results for \"$query\""
-        api.search(query).enqueue(object : Callback<ITunesResponse> {
-            override fun onResponse(call: Call<ITunesResponse>, response: Response<ITunesResponse>) {
-                val tracks = response.body()?.results.orEmpty()
-                    .filter { !it.previewUrl.isNullOrBlank() && !it.trackName.isNullOrBlank() }
-                    .map {
-                        Song(
-                            title = it.trackName ?: "Unknown",
-                            artist = it.artistName ?: "Unknown artist",
-                            artwork = (it.artworkUrl100 ?: "").replace("100x100bb", "300x300bb"),
-                            previewUrl = it.previewUrl ?: "",
-                            durationMs = it.trackTimeMillis ?: 30000L
-                        )
-                    }
-                if (tracks.isNotEmpty()) {
-                    adapter.submit(tracks)
-                    // keep as current list for next/prev
-                    allSongs.clear()
-                    allSongs.addAll(tracks)
+    private fun onCategoryClicked(category: Category) {
+        when (currentTab) {
+            Tab.SEARCH -> {
+                val query = if (category.trending) "top hits 2026" else category.query.orEmpty()
+                cancelPendingSearch()
+                searchInput.setText(query)
+                searchInput.setSelection(query.length)
+                runSearch(query, titleOverride = getString(category.labelRes))
+            }
+            Tab.HOME -> loadHomeCategory(category)
+            Tab.LIBRARY -> {
+                switchTab(Tab.HOME, focusSearch = false)
+                loadHomeCategory(category)
+            }
+        }
+    }
+
+    private fun showHomeCached() {
+        sectionTitle.text = getString(selectedCategory.labelRes)
+        if (homeLoaded && homeCategory == selectedCategory && homeItems.isNotEmpty()) {
+            adapter.submit(homeItems)
+            showLoading(false)
+            showEmpty(false, "", false)
+        } else {
+            loadHomeCategory(selectedCategory)
+        }
+    }
+
+    private fun loadHomeCategory(category: Category, force: Boolean = false) {
+        selectedCategory = category
+        categoryChips[category]?.let { chipGroup.check(it.id) }
+        sectionTitle.text = getString(category.labelRes)
+        if (!force && homeLoaded && homeCategory == category && homeItems.isNotEmpty()) {
+            adapter.submit(homeItems)
+            showLoading(false)
+            showEmpty(false, "", false)
+            return
+        }
+
+        adapter.submit(emptyList())
+        showLoading(true)
+        showEmpty(false, "", false)
+        val seq = ++requestSeq
+        lifecycleScope.launch {
+            val items = withContext(Dispatchers.IO) {
+                if (category.trending) {
+                    repository.trending()
                 } else {
-                    Toast.makeText(this@MainActivity, "No results found", Toast.LENGTH_SHORT).show()
+                    repository.search(category.query.orEmpty())
                 }
             }
-
-            override fun onFailure(call: Call<ITunesResponse>, t: Throwable) {
-                Toast.makeText(this@MainActivity, "Network error. Showing local picks.", Toast.LENGTH_SHORT).show()
-                showLocal(trendingSongs, "Trending now")
+            if (seq != requestSeq || currentTab != Tab.HOME) return@launch
+            showLoading(false)
+            homeItems = items
+            homeLoaded = true
+            homeCategory = category
+            adapter.submit(items)
+            if (items.isEmpty()) {
+                showEmpty(true, getString(R.string.network_error), true)
+            } else {
+                showEmpty(false, "", false)
+                songList.scrollToPosition(0)
             }
-        })
+        }
     }
 
-    private fun playSong(index: Int) {
-        val list = adapter.getItems()
-        if (index < 0 || index >= list.size) return
-        val song = list[index]
-        if (song.previewUrl.isBlank()) {
-            Toast.makeText(this, "No preview available for this track", Toast.LENGTH_SHORT).show()
+    private fun showSearchState() {
+        showLoading(false)
+        val query = searchInput.text.toString().trim()
+        sectionTitle.text = if (query.isEmpty()) {
+            getString(R.string.search_title)
+        } else {
+            getString(R.string.results_for, query.take(40))
+        }
+        if (searchItems.isNotEmpty()) {
+            adapter.submit(searchItems)
+            showEmpty(false, "", false)
+        } else {
+            adapter.submit(emptyList())
+            val message = if (query.isEmpty()) {
+                getString(R.string.search_prompt)
+            } else {
+                getString(R.string.search_prompt_q)
+            }
+            showEmpty(true, message, false)
+        }
+    }
+
+    private fun runSearch(
+        query: String,
+        titleOverride: String? = null,
+        useCollectionLink: Boolean = false
+    ) {
+        val q = query.trim()
+        if (q.isEmpty()) return
+        lastSearchQuery = q
+        cancelPendingSearch()
+        if (currentTab != Tab.SEARCH) switchTab(Tab.SEARCH, focusSearch = false)
+        showLoading(true)
+        showEmpty(false, "", false)
+        sectionTitle.text = titleOverride ?: getString(R.string.results_for, q.take(40))
+        val seq = ++requestSeq
+        lifecycleScope.launch {
+            val items = withContext(Dispatchers.IO) {
+                if (useCollectionLink || repository.isCollectionLink(q)) {
+                    repository.collection(q)
+                } else {
+                    repository.search(q)
+                }
+            }
+            if (seq != requestSeq || currentTab != Tab.SEARCH) return@launch
+            showLoading(false)
+            searchItems = items
+            adapter.submit(items)
+            if (items.isEmpty()) {
+                showEmpty(true, getString(R.string.no_results_retry), true)
+            } else {
+                showEmpty(false, "", false)
+                songList.scrollToPosition(0)
+            }
+        }
+    }
+
+    private fun showLibrary() {
+        showLoading(false)
+        val liked = favorites.getAll()
+        sectionTitle.text = getString(R.string.liked_songs_title)
+        adapter.submit(liked)
+        if (liked.isEmpty()) {
+            showEmpty(true, getString(R.string.library_empty), false)
+        } else {
+            showEmpty(false, "", false)
+            songList.scrollToPosition(0)
+        }
+    }
+
+    private fun showLoading(loading: Boolean) {
+        progressBar.visibility = if (loading) View.VISIBLE else View.GONE
+    }
+
+    private fun showEmpty(show: Boolean, message: String, showRetry: Boolean) {
+        emptyState.visibility = if (show) View.VISIBLE else View.GONE
+        if (show) emptyText.text = message
+        btnRetry.visibility = if (showRetry) View.VISIBLE else View.GONE
+    }
+
+    private fun playSongs(songs: List<Song>, startIndex: Int) {
+        if (songs.isEmpty()) return
+        val index = startIndex.coerceIn(0, songs.lastIndex)
+        val player = controller
+        if (player == null) {
+            pendingPlay = songs.toList() to index
             return
         }
-        currentIndex = index
-        playerTitle.text = song.title
-        playerArtist.text = song.artist
-        if (song.artwork.isNotBlank()) {
-            Glide.with(this).load(song.artwork).placeholder(R.drawable.ic_music).into(playerArt)
-        } else {
-            playerArt.setImageResource(R.drawable.ic_music)
-        }
-
-        try {
-            mediaPlayer?.stop()
-            mediaPlayer?.release()
-        } catch (_: Exception) {}
-        mediaPlayer = MediaPlayer().apply {
-            setAudioAttributes(
-                AudioAttributes.Builder()
-                    .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
-                    .setUsage(AudioAttributes.USAGE_MEDIA)
-                    .build()
-            )
-            try {
-                setDataSource(song.previewUrl)
-                setOnPreparedListener {
-                    start()
-                    this@MainActivity.isPlaying = true
-                    btnPlay.setImageResource(R.drawable.ic_pause)
-                    handler.post(progressRunnable)
-                }
-                setOnCompletionListener {
-                    this@MainActivity.isPlaying = false
-                    btnPlay.setImageResource(R.drawable.ic_play)
-                    seekBar.progress = 0
-                }
-                setOnErrorListener { _, _, _ ->
-                    this@MainActivity.isPlaying = false
-                    btnPlay.setImageResource(R.drawable.ic_play)
-                    Toast.makeText(this@MainActivity, "Could not play this preview", Toast.LENGTH_SHORT).show()
-                    true
-                }
-                prepareAsync()
-            } catch (e: Exception) {
-                Toast.makeText(this@MainActivity, "Could not play this preview", Toast.LENGTH_SHORT).show()
-            }
-        }
-    }
-
-    private fun togglePlay() {
-        val mp = mediaPlayer ?: run {
-            if (adapter.getItems().isNotEmpty()) playSong(0)
-            return
-        }
-        if (isPlaying) {
-            mp.pause()
-            isPlaying = false
-            btnPlay.setImageResource(R.drawable.ic_play)
-        } else {
-            mp.start()
-            isPlaying = true
-            btnPlay.setImageResource(R.drawable.ic_pause)
-            handler.post(progressRunnable)
-        }
-    }
-
-    private fun nextSong() {
-        val list = adapter.getItems()
-        if (list.isEmpty()) return
-        val next = if (currentIndex + 1 < list.size) currentIndex + 1 else 0
-        playSong(next)
-    }
-
-    private fun prevSong() {
-        val list = adapter.getItems()
-        if (list.isEmpty()) return
-        val prev = if (currentIndex - 1 >= 0) currentIndex - 1 else list.lastIndex
-        playSong(prev)
+        player.setMediaItems(songs.map { it.toMediaItem() }, index, 0L)
+        player.prepare()
+        player.play()
     }
 
     private fun showImportDialog() {
         val input = EditText(this)
-        input.hint = "Paste Spotify playlist name or link"
-        input.setPadding(48, 32, 48, 16)
+        input.hint = getString(R.string.import_hint)
+        input.setSingleLine(true)
+        val container = FrameLayout(this)
+        val params = FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        )
+        params.setMargins(48, 16, 48, 0)
+        container.addView(input, params)
+
         AlertDialog.Builder(this)
-            .setTitle("Import Playlist")
-            .setMessage("Demo import: enter a name/link and Spotifly will create a local imported mix. (Real Spotify OAuth can be added with your client ID.)")
-            .setView(input)
-            .setPositiveButton("Import") { _, _ ->
-                val name = input.text.toString().trim().ifEmpty { "My Playlist" }
-                val imported = listOf(
-                    Song("Imported • $name Mix 1", "Spotifly", "", "", 210000),
-                    Song("Imported • $name Mix 2", "Spotifly", "", "", 185000),
-                    Song("Imported • $name Mix 3", "Spotifly", "", "", 200000)
-                )
-                val merged = imported + adapter.getItems()
-                allSongs.clear()
-                allSongs.addAll(merged)
-                adapter.submit(allSongs.toList())
-                sectionTitle.text = "Imported: $name"
-                Toast.makeText(this, "Playlist imported (demo)", Toast.LENGTH_SHORT).show()
+            .setTitle(R.string.import_title)
+            .setMessage(R.string.import_message)
+            .setView(container)
+            .setPositiveButton(R.string.import_action) { _, _ ->
+                val text = input.text.toString().trim()
+                if (text.isEmpty()) {
+                    Toast.makeText(this, R.string.import_empty, Toast.LENGTH_SHORT).show()
+                } else {
+                    val collection = repository.isCollectionLink(text)
+                    searchInput.setText(text)
+                    searchInput.setSelection(text.length)
+                    runSearch(
+                        text,
+                        titleOverride = if (collection) {
+                            getString(R.string.imported_title, "Playlist")
+                        } else {
+                            getString(R.string.imported_title, text.take(28))
+                        },
+                        useCollectionLink = collection
+                    )
+                    Toast.makeText(
+                        this,
+                        if (collection) R.string.import_link_loaded else R.string.import_search_loaded,
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
             }
-            .setNegativeButton("Cancel", null)
+            .setNegativeButton(android.R.string.cancel, null)
             .show()
     }
 
+    private fun requestNotificationPermission() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            ActivityCompat.requestPermissions(
+                this,
+                arrayOf(Manifest.permission.POST_NOTIFICATIONS),
+                NOTIFICATION_PERMISSION_REQUEST
+            )
+        }
+    }
+
+    private fun showKeyboard() {
+        searchInput.post {
+            val imm = getSystemService(INPUT_METHOD_SERVICE) as? InputMethodManager ?: return@post
+            imm.showSoftInput(searchInput, InputMethodManager.SHOW_IMPLICIT)
+        }
+    }
+
+    private fun hideKeyboard() {
+        val imm = getSystemService(INPUT_METHOD_SERVICE) as? InputMethodManager ?: return
+        imm.hideSoftInputFromWindow(searchInput.windowToken, 0)
+        searchInput.clearFocus()
+    }
+
+    private fun cancelPendingSearch() {
+        pendingSearch?.let { handler.removeCallbacks(it) }
+        pendingSearch = null
+    }
+
+    private fun connectController() {
+        val token = SessionToken(this, ComponentName(this, PlaybackService::class.java))
+        val future = MediaController.Builder(this, token).buildAsync()
+        controllerFuture = future
+        future.addListener({
+            if (controllerFuture !== future) return@addListener
+            try {
+                val player = future.get()
+                controller = player
+                player.addListener(playerListener)
+                pendingPlay?.let { (songs, index) ->
+                    pendingPlay = null
+                    playSongs(songs, index)
+                }
+                updateMiniPlayer()
+            } catch (_: Exception) {
+                controller = null
+            }
+        }, ContextCompat.getMainExecutor(this))
+    }
+
+    private fun updateMiniPlayer() {
+        val player = controller
+        val song = player?.currentMediaItem?.toSong()
+        if (player != null && song != null && song.title.isNotBlank()) {
+            playerTitle.text = song.title
+            playerArtist.text = song.artist
+            if (song.artwork.isNotBlank()) {
+                Glide.with(this)
+                    .load(song.artwork)
+                    .placeholder(R.drawable.ic_music)
+                    .error(R.drawable.ic_music)
+                    .centerCrop()
+                    .into(playerArt)
+            } else {
+                Glide.with(this).clear(playerArt)
+                playerArt.setImageResource(R.drawable.ic_music)
+            }
+            btnMiniPlay.setImageResource(
+                if (player.isPlaying) R.drawable.ic_pause else R.drawable.ic_play
+            )
+            val duration = if (player.duration > 0) player.duration else song.durationMs
+            val position = player.currentPosition.coerceAtLeast(0L)
+            miniProgress.max = 1000
+            miniProgress.progress = if (duration > 0) {
+                ((position.coerceAtMost(duration) * 1000L) / duration).toInt().coerceIn(0, 1000)
+            } else {
+                0
+            }
+        } else {
+            playerTitle.text = getString(R.string.not_playing)
+            playerArtist.text = getString(R.string.select_song)
+            Glide.with(this).clear(playerArt)
+            playerArt.setImageResource(R.drawable.ic_music)
+            btnMiniPlay.setImageResource(R.drawable.ic_play)
+            miniProgress.progress = 0
+        }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        connectController()
+        handler.removeCallbacks(progressTicker)
+        handler.post(progressTicker)
+    }
+
+    override fun onStop() {
+        handler.removeCallbacks(progressTicker)
+        cancelPendingSearch()
+        controller?.removeListener(playerListener)
+        controller = null
+        controllerFuture?.let { future ->
+            controllerFuture = null
+            MediaController.releaseFuture(future)
+        }
+        super.onStop()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (currentTab == Tab.LIBRARY) showLibrary()
+    }
+
     override fun onDestroy() {
+        handler.removeCallbacks(progressTicker)
+        cancelPendingSearch()
         super.onDestroy()
-        handler.removeCallbacks(progressRunnable)
-        try { mediaPlayer?.release() } catch (_: Exception) {}
-        mediaPlayer = null
+    }
+
+    companion object {
+        private const val NOTIFICATION_PERMISSION_REQUEST = 1001
     }
 }
