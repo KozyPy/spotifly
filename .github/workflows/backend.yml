@@ -1,0 +1,52 @@
+name: Backend CI
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'backend/**'
+  pull_request:
+    paths:
+      - 'backend/**'
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install deps
+        run: pip install -r requirements.txt pytest httpx
+
+      - name: Syntax check
+        run: python -m py_compile app.py
+
+      - name: Smoke test
+        run: |
+          uvicorn app:app --port 8080 &
+          sleep 3
+          python - <<'PY'
+          import json, urllib.request
+          def get(path):
+              with urllib.request.urlopen("http://localhost:8080" + path, timeout=5) as r:
+                  return json.loads(r.read())
+          assert get("/health")["status"] == "ok"
+          search = get("/api/tracks/search?q=night&limit=5")
+          assert len(search) >= 1
+          recs = get("/api/recommendations?userId=demo-user&seedIds=t1,t3&limit=3")
+          assert "recommendations" in recs
+          print("backend smoke test passed")
+          PY
+
+      - name: Lint (flake8 if available)
+        run: |
+          pip install flake8 || true
+          flake8 app.py --max-line-length=120 || true
