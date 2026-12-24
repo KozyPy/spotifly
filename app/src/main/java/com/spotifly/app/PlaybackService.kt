@@ -3,12 +3,17 @@ package com.spotifly.app
 import android.content.Intent
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
+import androidx.media3.common.MediaItem
+import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
+import com.spotifly.app.data.RecentStore
+import com.spotifly.app.player.toSong
 
 class PlaybackService : MediaSessionService() {
     private var mediaSession: MediaSession? = null
+    private val recentStore by lazy { RecentStore(this) }
 
     override fun onCreate() {
         super.onCreate()
@@ -22,6 +27,12 @@ class PlaybackService : MediaSessionService() {
             )
             .setHandleAudioBecomingNoisy(true)
             .build()
+        player.addListener(object : Player.Listener {
+            override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                val song = mediaItem?.toSong() ?: return
+                if (song.title.isNotBlank()) recentStore.add(song)
+            }
+        })
         mediaSession = MediaSession.Builder(this, player).build()
     }
 

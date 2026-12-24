@@ -11,8 +11,8 @@ android {
         applicationId "com.spotifly.app"
         minSdk 24
         targetSdk 34
-        versionCode 9
-        versionName "1.9.0"
+        versionCode 10
+        versionName "1.10.0"
     }
 
     signingConfigs {
@@ -60,7 +60,6 @@ dependencies {
     implementation 'androidx.lifecycle:lifecycle-runtime-ktx:2.8.4'
     implementation 'androidx.media3:media3-exoplayer:1.4.1'
     implementation 'androidx.media3:media3-session:1.4.1'
-    implementation 'com.squareup.okhttp3:okhttp:4.12.0'
     implementation 'com.google.code.gson:gson:2.10.1'
     implementation 'com.github.bumptech.glide:glide:4.16.0'
 

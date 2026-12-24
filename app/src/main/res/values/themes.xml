@@ -8,6 +8,12 @@
         <item name="android:windowBackground">@color/bg</item>
     </style>
 
+    <style name="Theme.Spotifly.Splash" parent="Theme.Spotifly">
+        <item name="android:windowBackground">@drawable/bg_splash</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
+
     <style name="RoundedImageSmall">
         <item name="cornerFamily">rounded</item>
         <item name="cornerSize">10dp</item>
@@ -15,6 +21,6 @@
 
     <style name="RoundedImageLarge">
         <item name="cornerFamily">rounded</item>
-        <item name="cornerSize">20dp</item>
+        <item name="cornerSize">24dp</item>
     </style>
 </resources>

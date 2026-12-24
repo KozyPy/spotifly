@@ -1,8 +1,10 @@
 <resources>
     <string name="app_name">Spotifly</string>
+    <string name="splash_tagline">Feel every beat</string>
     <string name="home">Home</string>
     <string name="search">Search</string>
     <string name="library">Library</string>
+    <string name="settings">Settings</string>
     <string name="search_hint">Songs, artists or JioSaavn link</string>
     <string name="import_playlist">Import Playlist</string>
     <string name="good_evening">Good evening</string>
@@ -13,6 +15,7 @@
     <string name="english">English</string>
     <string name="chill">Chill</string>
     <string name="focus">Focus</string>
+    <string name="recently_played">Recently played</string>
     <string name="not_playing">Not playing</string>
     <string name="select_song">Select a song</string>
     <string name="now_playing">NOW PLAYING</string>
@@ -37,6 +40,11 @@
     <string name="network_error">Could not load songs. Check your connection and tap retry.</string>
     <string name="liked_songs_title">Liked Songs</string>
     <string name="library_empty">No liked songs yet.\nOpen a song and tap the heart to save it here.</string>
+    <string name="recent_empty">Nothing played yet.\nStart listening and your history will appear here.</string>
+    <string name="local_empty">No local music found on this device.</string>
+    <string name="local_title">Local music</string>
+    <string name="local_permission_needed">Allow music access to show local songs</string>
+    <string name="playlist_empty">This playlist is empty.\nLong-press any song to add it here.</string>
     <string name="import_title">Import playlist / artist</string>
     <string name="import_hint">JioSaavn playlist/album link or name</string>
     <string name="import_message">Paste a JioSaavn playlist or album link for a real track import, or type a playlist/artist name to load matching songs.</string>
@@ -52,4 +60,75 @@
     <string name="repeat_off">Repeat off</string>
     <string name="source_loading">Loading from JioSaavn / Audius…</string>
     <string name="empty_default">Nothing here yet</string>
+
+    <!-- Library -->
+    <string name="lib_liked">Liked</string>
+    <string name="lib_recent">Recent</string>
+    <string name="lib_local">Local</string>
+    <string name="lib_new_playlist">+ Playlist</string>
+    <string name="playlist_name_hint">Playlist name</string>
+    <string name="create">Create</string>
+    <string name="save">Save</string>
+    <string name="cancel">Cancel</string>
+    <string name="delete">Delete</string>
+    <string name="rename">Rename</string>
+    <string name="new_playlist">New playlist</string>
+    <string name="playlist_created">Playlist created</string>
+    <string name="playlist_empty_name">Enter a playlist name</string>
+    <string name="playlist_deleted">Playlist deleted</string>
+    <string name="playlist_renamed">Playlist renamed</string>
+    <string name="playlist_actions">Playlist actions</string>
+    <string name="recent_cleared">Recently played cleared</string>
+
+    <!-- Song actions -->
+    <string name="song_options">Song options</string>
+    <string name="play_next">Play next</string>
+    <string name="add_to_queue">Add to queue</string>
+    <string name="add_to_playlist">Add to playlist</string>
+    <string name="added_to_queue">Added to queue</string>
+    <string name="added_to_playlist">Added to playlist</string>
+    <string name="already_in_playlist">Already in playlist</string>
+    <string name="share_song">Share</string>
+    <string name="like_song">Like</string>
+    <string name="unlike_song">Unlike</string>
+    <string name="no_player">Start playing something first</string>
+    <string name="nothing_to_share">Nothing playing right now</string>
+
+    <!-- Player extras -->
+    <string name="lyrics">Lyrics</string>
+    <string name="queue">Queue</string>
+    <string name="speed">Speed</string>
+    <string name="sleep_timer">Sleep timer</string>
+    <string name="more">More</string>
+    <string name="lyrics_loading">Finding lyrics…</string>
+    <string name="lyrics_unavailable">No lyrics found for this track</string>
+    <string name="lyrics_title">Lyrics</string>
+    <string name="queue_title">Up next</string>
+    <string name="queue_empty">Queue is empty</string>
+    <string name="queue_now_playing">Now playing</string>
+    <string name="playback_speed">Playback speed</string>
+    <string name="sleep_timer_off">Turn off timer</string>
+    <string name="sleep_timer_title">Sleep after</string>
+    <string name="sleep_timer_set">Sleep timer set for %1$d minutes</string>
+    <string name="sleep_timer_cancelled">Sleep timer off</string>
+    <string name="minutes_5">5 minutes</string>
+    <string name="minutes_15">15 minutes</string>
+    <string name="minutes_30">30 minutes</string>
+    <string name="minutes_60">60 minutes</string>
+    <string name="related_songs">More from this artist</string>
+    <string name="related_loading">Loading songs…</string>
+    <string name="related_added">Added to queue</string>
+    <string name="add_to_playlist_title">Add "%1$s" to playlist</string>
+    <string name="layout_paused">Paused</string>
+
+    <!-- Settings -->
+    <string name="settings_title">Settings</string>
+    <string name="backend_url">Backend URL</string>
+    <string name="user_id">User ID</string>
+    <string name="save_settings">Save settings</string>
+    <string name="settings_saved">Settings saved</string>
+    <string name="clear_search_history">Clear search history</string>
+    <string name="search_history_cleared">Search history cleared</string>
+    <string name="about_title">About Spotifly</string>
+    <string name="about_body">Spotifly 1.10 — native Kotlin music player\nJioSaavn + Audius streaming, LRCLIB lyrics, local playlists, recommendations and more.</string>
 </resources>
