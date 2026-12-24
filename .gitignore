@@ -9,4 +9,7 @@
 .cxx/
 app/build/
 *.apk
+__pycache__/
+*.pyc
 *.aab
+__pycache__/
