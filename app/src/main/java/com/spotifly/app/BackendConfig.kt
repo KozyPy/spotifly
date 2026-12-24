@@ -17,8 +17,8 @@ object BackendConfig {
     fun url(context: Context): String {
         cachedUrl?.let { return it }
         val u = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .getString(KEY_URL, "https://your-backend.example.com")
-            ?: "https://your-backend.example.com"
+            .getString(KEY_URL, "https://backend-milj.vercel.app")
+            ?: "https://backend-milj.vercel.app"
         cachedUrl = u
         return u
     }

@@ -325,7 +325,7 @@ def history(userId: str, limit: int = Query(50, ge=1, le=200)):
 
 @app.get("/api/user/{userId}/liked")
 def liked(userId: str):
-    return [_track_obj(t) for t in _liked_tracks(user_id) if t]
+    return [_track_obj(t) for t in _liked_tracks(userId) if t]
 
 
 @app.get("/api/playlists/{playlistId}/import")

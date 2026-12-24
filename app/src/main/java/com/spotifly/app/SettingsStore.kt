@@ -10,8 +10,8 @@ object SettingsStore {
     private fun prefs(ctx: Context) = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
     fun backendUrl(ctx: Context): String =
-        prefs(ctx).getString(KEY_BACKEND_URL, "https://your-backend.example.com")
-            ?: "https://your-backend.example.com"
+        prefs(ctx).getString(KEY_BACKEND_URL, "https://backend-milj.vercel.app")
+            ?: "https://backend-milj.vercel.app"
 
     fun setBackendUrl(ctx: Context, url: String) {
         prefs(ctx).edit().putString(KEY_BACKEND_URL, url.trimEnd('/')).apply()
