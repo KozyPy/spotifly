@@ -22,12 +22,12 @@ object RecommendationExample {
     // Example 2: use engine directly with seeds and candidates
     fun demoEngine() {
         val seeds = listOf(
-            Track("t1", "Neon Nights", "Aurora Lane", artistId = "a1", genres = setOf("electronic"), mood = setOf("night"), popularity = 0.9, ageDays = 10)
+            Track("t1", "Neon Nights", "Aurora Lane", artistId = "a1", genres = setOf("electronic"), mood = setOf("night"), popularity = 0.9, ageDays = 10.0)
         )
         val candidates = listOf(
-            Track("t3", "Runaway", "Nova", artistId = "a3", genres = setOf("edm"), mood = setOf("energy"), popularity = 0.95, ageDays = 5),
-            Track("t4", "Soft Echoes", "Luma", artistId = "a4", genres = setOf("lofi"), mood = setOf("calm"), popularity = 0.6, ageDays = 100),
-            Track("t6", "Midnight Drive", "Vector", artistId = "a6", genres = setOf("electronic"), mood = setOf("night"), popularity = 0.75, ageDays = 20)
+            Track("t3", "Runaway", "Nova", artistId = "a3", genres = setOf("edm"), mood = setOf("energy"), popularity = 0.95, ageDays = 5.0),
+            Track("t4", "Soft Echoes", "Luma", artistId = "a4", genres = setOf("lofi"), mood = setOf("calm"), popularity = 0.6, ageDays = 100.0),
+            Track("t6", "Midnight Drive", "Vector", artistId = "a6", genres = setOf("electronic"), mood = setOf("night"), popularity = 0.75, ageDays = 20.0)
         )
         val ranked = RecommendationEngine.recommend(
             userEvents = emptyList(),

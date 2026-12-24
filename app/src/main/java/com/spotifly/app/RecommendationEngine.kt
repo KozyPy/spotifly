@@ -157,8 +157,8 @@ object RecommendationEngine {
 
         return candidates
             .map { c ->
-                val (s, r) = scoreTrack(c.track, userArtists, userGenres, userMoods, weights)
-                Candidate(c.track, s, r)
+                val (s, r) = scoreTrack(c, userArtists, userGenres, userMoods, weights)
+                Candidate(c, s, r)
             }
             .sortedByDescending { it.score }
             .take(limit)
@@ -177,7 +177,7 @@ object RecommendationEngine {
                 val genreHit = if (c.genres.any { it in seedGenres }) 1.0 else 0.0
                 val moodHit = if (c.mood.any { it in seedMoods }) 1.0 else 0.0
                 val score = 0.5 * artistHit + 0.3 * genreHit + 0.2 * moodHit
-                Candidate(c.track, score, buildList {
+                Candidate(c, score, buildList {
                     if (artistHit > 0) add("Artist match")
                     if (genreHit > 0) add("Genre match")
                     if (moodHit > 0) add("Mood match")

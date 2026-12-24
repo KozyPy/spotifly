@@ -57,7 +57,9 @@ class BackendApiClient(private val baseUrl: String) {
         withContext(Dispatchers.IO) {
             val q = query.replace(" ", "%20")
             val body = get("/api/tracks/search?q=$q&limit=$limit") ?: return@withContext emptyList()
-            val arr = JSONObject(body).optJSONArray("tracks") ?: return@withContext emptyList()
+            val arr = runCatching { org.json.JSONArray(body) }.getOrNull()
+                ?: JSONObject(body).optJSONArray("tracks")
+                ?: return@withContext emptyList()
             val out = mutableListOf<Track>()
             for (i in 0 until arr.length()) out.add(parseTrack(arr.getJSONObject(i)))
             out

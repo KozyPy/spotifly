@@ -545,15 +545,20 @@ class MainActivity : AppCompatActivity() {
         lifecycleScope.launch {
             showLoading(true)
             showEmpty(false, "", false)
-            val tracks = withContext(Dispatchers.IO) { recommendationService.importPlaylist(playlistId) }
+            val imported = withContext(Dispatchers.IO) {
+                recommendationService.importPlaylist(playlistId).orEmpty().mapNotNull { item ->
+                    val t = item.track
+                    val query = "${t.title} ${t.artist}".trim()
+                    repository.search(query, 5).firstOrNull()
+                }
+            }
             showLoading(false)
-            if (tracks.isNullOrEmpty()) {
+            if (imported.isEmpty()) {
                 // Fallback to local search
                 runSearch(text, titleOverride = getString(R.string.imported_title, text.take(28)))
             } else {
-                val songs = tracks.map { it.toSong() }
-                searchItems = songs
-                adapter.submit(songs)
+                searchItems = imported
+                adapter.submit(imported)
                 sectionTitle.text = getString(R.string.imported_title, "Playlist")
                 showEmpty(false, "", false)
                 songList.scrollToPosition(0)
