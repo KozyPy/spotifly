@@ -31,18 +31,24 @@ jobs:
 
       - name: Smoke test
         run: |
+          python -m pip install uvicorn
           uvicorn app:app --port 8080 &
-          sleep 3
+          sleep 5
           python - <<'PY'
-          import json, urllib.request
+          import json, sys, urllib.request
           def get(path):
-              with urllib.request.urlopen("http://localhost:8080" + path, timeout=5) as r:
-                  return json.loads(r.read())
+              try:
+                  with urllib.request.urlopen("http://localhost:8080" + path, timeout=10) as r:
+                      return json.loads(r.read())
+              except Exception as e:
+                  print("request failed:", path, e)
+                  sys.exit(1)
           assert get("/health")["status"] == "ok"
           search = get("/api/tracks/search?q=night&limit=5")
-          assert len(search) >= 1
+          assert len(search) >= 1, f"search returned {len(search)}"
           recs = get("/api/recommendations?userId=demo-user&seedIds=t1,t3&limit=3")
-          assert "recommendations" in recs
+          assert "recommendations" in recs, "missing recommendations key"
+          assert len(recs["recommendations"]) >= 1, "no recommendations returned"
           print("backend smoke test passed")
           PY
 
